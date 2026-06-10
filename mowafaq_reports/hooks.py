@@ -155,7 +155,7 @@ app_license = "mit"
 scheduler_events = {
     "cron": {
         "55 23 * * *": [
-            "mowafaq_reports.api.daily_activity_email.send_daily_activity_email"
+            "mowafaq_reports.mowafaq_reports.api.daily_activity_email.send_daily_activity_email"
         ]
     }
 }
