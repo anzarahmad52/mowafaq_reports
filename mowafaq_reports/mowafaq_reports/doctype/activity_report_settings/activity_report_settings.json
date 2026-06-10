@@ -1,0 +1,75 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-06-02 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "send_daily_email",
+  "email_time",
+  "working_users",
+  "email_recipients",
+  "tracked_doctypes"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "send_daily_email",
+   "fieldtype": "Check",
+   "label": "Send Daily Email"
+  },
+  {
+   "fieldname": "email_time",
+   "fieldtype": "Time",
+   "label": "Email Time",
+   "reqd": 1
+  },
+  {
+   "fieldname": "working_users",
+   "fieldtype": "Table",
+   "label": "Working Users",
+   "options": "Working User"
+  },
+  {
+   "fieldname": "email_recipients",
+   "fieldtype": "Table",
+   "label": "Email Recipients",
+   "options": "Email Recipient"
+  },
+  {
+   "fieldname": "tracked_doctypes",
+   "fieldtype": "Table",
+   "label": "Tracked Doctypes",
+   "options": "Tracked Doctype"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "module": "Mowafaq Reports",
+ "name": "Activity Report Settings",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

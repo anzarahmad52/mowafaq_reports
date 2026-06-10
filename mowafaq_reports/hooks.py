@@ -147,6 +147,18 @@ app_license = "mit"
 
 # Scheduled Tasks
 # ---------------
+# scheduler_events = {
+#     "daily": [
+#         "mowafaq_reports.api.daily_activity_email.send_daily_activity_email"
+#     ]
+# }
+scheduler_events = {
+    "cron": {
+        "55 23 * * *": [
+            "mowafaq_reports.api.daily_activity_email.send_daily_activity_email"
+        ]
+    }
+}
 
 # scheduler_events = {
 # 	"all": [
