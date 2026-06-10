@@ -9,6 +9,24 @@ frappe.query_reports["Daily User Activity"] = {
                 frappe.datetime.get_today()
             ],
             reqd: 1
+        },
+        {
+            fieldname: "user",
+            label: __("User"),
+            fieldtype: "Link",
+            options: "User"
+        },
+        {
+            fieldname: "module",
+            label: __("Module"),
+            fieldtype: "Link",
+            options: "Module Def"
+        },
+        {
+            fieldname: "doctype_name",
+            label: __("DocType"),
+            fieldtype: "Link",
+            options: "DocType"
         }
     ],
 
