@@ -159,6 +159,13 @@ scheduler_events = {
         ]
     }
 }
+# scheduler_events = {
+#     "cron": {
+#         "15 20 * * *": [
+#             "mowafaq_reports.mowafaq_reports.api.daily_activity_email.send_daily_activity_email"
+#         ]
+#     }
+# }
 
 # scheduler_events = {
 # 	"all": [
