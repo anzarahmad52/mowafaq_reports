@@ -1,7 +1,5 @@
 import frappe
 from frappe.utils import nowdate
-import frappe
-from frappe.utils import nowdate
 
 from openpyxl import Workbook
 from io import BytesIO
@@ -19,7 +17,9 @@ def build_excel_file(
     user_summary_rows,
     doctype_summary_rows,
     user_totals,
+    user_names,
     detailed_matrix,
+    monthly_activity_matrix,
 ):
 
     wb = Workbook()
@@ -56,9 +56,11 @@ def build_excel_file(
 
     matrix_headers = ["DocType"]
 
-    for row in user_summary_rows:
+    for email in user_totals.keys():
 
-        matrix_headers.append(row["user"])
+        matrix_headers.append(
+            user_names.get(email, email)
+        )
 
     matrix_headers.append("Total")
 
@@ -66,33 +68,90 @@ def build_excel_file(
 
     for matrix_row in detailed_matrix:
 
-        row_data = [matrix_row["doctype"]]
+        row_data = [
+            matrix_row["doctype"]
+        ]
 
-        for user in user_summary_rows:
+        for email in user_totals.keys():
 
-            user_email = None
+            row_data.append(
+                matrix_row.get(email, 0)
+            )
 
-            for email, count in sorted(
-                user_totals.items(), key=lambda x: x[1], reverse=True
-            ):
-
-                full_name = frappe.db.get_value("User", email, "full_name") or email
-
-                if full_name == user["user"]:
-
-                    user_email = email
-                    break
-
-            row_data.append(matrix_row.get(user_email, 0))
-
-        row_data.append(matrix_row["total"])
+        row_data.append(
+            matrix_row["total"]
+        )
 
         ws4.append(row_data)
+    from datetime import datetime
+
+    ws5 = wb.create_sheet("Monthly Activity")
+
+    month_name = datetime.strptime(
+        report_date,
+        "%Y-%m-%d"
+    ).strftime("%B %Y")
+
+    ws5.append(
+        [f"{month_name} Activity Matrix"]
+    )
+
+    ws5.append([])
+
+    from datetime import datetime
+
+    current_day = datetime.strptime(
+        report_date,
+        "%Y-%m-%d"
+    ).day
+
+    monthly_headers = [
+        "Name"
+    ]
+
+    for day in range(
+        1,
+        current_day + 1
+    ):
+
+        monthly_headers.append(
+            day
+        )
+
+    monthly_headers.append(
+        "Total"
+    )
+
+    ws5.append(monthly_headers)
+
+    for user_name, day_data in monthly_activity_matrix.items():
+
+        row = [user_name]
+
+        total = 0
+
+        for day in range(
+            1,
+            current_day + 1
+        ):
+
+            value = day_data.get(
+                day,
+                0
+            )
+
+            row.append(
+                value
+            )
+
+            total += value
+        row.append(total)
+
+        ws5.append(row)
 
     wb.save(output)
 
     return output.getvalue()
-
 
 def send_daily_activity_email():
 
@@ -114,13 +173,13 @@ def send_daily_activity_email():
 
     total_created = 0
     total_submitted = 0
-
     user_totals = {}
+    user_names = {}
     doctype_totals = {}
-
     user_summary_rows = []
     doctype_summary_rows = []
     detailed_matrix = []
+    monthly_activity_matrix = {}
 
     active_users = 0
 
@@ -131,7 +190,10 @@ def send_daily_activity_email():
 
         doctype_name = dt.doctype_name
         doctype_total = 0
-        matrix_row = {"doctype": doctype_name}
+
+        matrix_row = {
+            "doctype": doctype_name
+        }
 
         for user_row in settings.working_users:
 
@@ -140,22 +202,75 @@ def send_daily_activity_email():
 
             user_email = user_row.user
 
+            full_name = (
+                frappe.db.get_value(
+                    "User",
+                    user_email,
+                    "full_name"
+                )
+                or user_email
+            )
+
+            user_names[
+                user_email
+            ] = full_name
+
+            if full_name not in monthly_activity_matrix:
+
+                monthly_activity_matrix[full_name] = {}
+                
+
             try:
 
-                created_count = frappe.db.count(
+                from frappe.utils import get_first_day
+
+                month_start = get_first_day(
+                    report_date
+                )
+
+                created_docs = frappe.get_all(
                     doctype_name,
-                    {
+                    filters={
                         "owner": user_email,
                         "creation": [
                             "between",
-                            [f"{report_date} 00:00:00", f"{report_date} 23:59:59"],
+                            [
+                                f"{month_start} 00:00:00",
+                                f"{report_date} 23:59:59",
+                            ],
                         ],
                     },
+                    fields=["creation"],
+                    limit_page_length=0,
                 )
+
+                created_count = 0
+
+                for doc in created_docs:
+
+                    day_no = doc.creation.day
+
+                    monthly_activity_matrix[
+                        full_name
+                    ][day_no] = (
+                        monthly_activity_matrix[
+                            full_name
+                        ].get(day_no, 0)
+                        + 1
+                    )
+
+                    if (
+                        doc.creation.date().isoformat()
+                        == report_date
+                    ):
+
+                        created_count += 1
 
                 submitted_count = 0
 
-                if frappe.get_meta(doctype_name).is_submittable:
+                if frappe.get_meta(
+                    doctype_name
+                ).is_submittable:
 
                     submitted_count = frappe.db.count(
                         doctype_name,
@@ -164,12 +279,16 @@ def send_daily_activity_email():
                             "docstatus": 1,
                             "creation": [
                                 "between",
-                                [f"{report_date} 00:00:00", f"{report_date} 23:59:59"],
+                                [
+                                    f"{report_date} 00:00:00",
+                                    f"{report_date} 23:59:59",
+                                ],
                             ],
                         },
                     )
 
             except Exception:
+
                 created_count = 0
                 submitted_count = 0
 
@@ -178,28 +297,52 @@ def send_daily_activity_email():
 
             doctype_total += created_count
 
-            user_totals[user_email] = user_totals.get(user_email, 0) + created_count
-        matrix_row[user_email] = created_count
+            user_totals[user_email] = (
+                user_totals.get(user_email, 0)
+                + created_count
+            )
+
+            matrix_row[user_email] = created_count
 
         matrix_row["total"] = doctype_total
 
         detailed_matrix.append(matrix_row)
 
         doctype_totals[doctype_name] = doctype_total
-    for email, count in sorted(user_totals.items(), key=lambda x: x[1], reverse=True):
+
+    for email, count in sorted(
+        user_totals.items(),
+        key=lambda x: x[1],
+        reverse=True,
+    ):
 
         user_summary_rows.append(
             {
-                "user": (frappe.db.get_value("User", email, "full_name") or email),
+                "email": email,
+                "user": (
+                    frappe.db.get_value(
+                        "User",
+                        email,
+                        "full_name",
+                    )
+                    or email
+                ),
                 "created": count,
             }
         )
 
     for dt_name, count in sorted(
-        doctype_totals.items(), key=lambda x: x[1], reverse=True
+        doctype_totals.items(),
+        key=lambda x: x[1],
+        reverse=True,
     ):
 
-        doctype_summary_rows.append({"doctype": dt_name, "created": count})
+        doctype_summary_rows.append(
+            {
+                "doctype": dt_name,
+                "created": count,
+            }
+        )
 
     active_users = len([x for x in user_totals.values() if x > 0])
 
@@ -225,7 +368,19 @@ def send_daily_activity_email():
 
         top_doctype_count = doctype_totals[top_doctype]
     user_table = ""
+    
+    # print("\n===== USER TOTALS =====")
+    # print(user_totals)
 
+    # print("\n===== USER NAMES =====")
+    # print(user_names)
+
+    # print("\n===== DETAILED MATRIX =====")
+
+    # for row in detailed_matrix:
+    #     print(row)
+
+    # print("=========================\n")
     excel_file = build_excel_file(
         report_date,
         total_created,
@@ -238,7 +393,9 @@ def send_daily_activity_email():
         user_summary_rows,
         doctype_summary_rows,
         user_totals,
+        user_names,
         detailed_matrix,
+        monthly_activity_matrix,
     )
 
     for row in user_summary_rows:
@@ -264,7 +421,136 @@ def send_daily_activity_email():
         </tr>
         """
 
+    matrix_header = """
+    <tr style="
+        background:#7030A0;
+        color:white;
+        font-weight:bold;
+    ">
+        <th>DocType</th>
+    """
+
+    for email in user_totals.keys():
+
+        matrix_header += f"""
+        <th>
+            {user_names.get(email, email)}
+        </th>
+        """
+
+    matrix_header += """
+        <th>Total</th>
+    </tr>
+    """
+
+    matrix_table = ""
+
+    for matrix_row in detailed_matrix:
+
+        matrix_table += """
+        <tr>
+        """
+
+        matrix_table += f"""
+            <td>{matrix_row['doctype']}</td>
+        """
+
+        for email in user_totals.keys():
+
+            matrix_table += f"""
+            <td align="center">
+                {matrix_row.get(email, 0)}
+            </td>
+            """
+
+        matrix_table += f"""
+            <td align="center">
+                <b>{matrix_row['total']}</b>
+            </td>
+        """
+
+        matrix_table += """
+        </tr>
+        """
+    from datetime import datetime
+
+    current_day = datetime.strptime(
+        report_date,
+        "%Y-%m-%d"
+    ).day
+
+    month_name = datetime.strptime(
+        report_date,
+        "%Y-%m-%d"
+    ).strftime("%B %Y")
+
+    monthly_header = """
+    <tr style="
+        background:#1F4E78;
+        color:white;
+        font-weight:bold;
+    ">
+        <th>Name</th>
+    """
+
+    for day in range(
+        1,
+        current_day + 1
+    ):
+
+        monthly_header += f"""
+        <th>{day}</th>
+        """
+
+    monthly_header += """
+        <th>Total</th>
+    </tr>
+    """
+
+    monthly_table = ""
+
+    for user_name, day_data in monthly_activity_matrix.items():
+
+        monthly_table += """
+        <tr>
+        """
+
+        monthly_table += f"""
+        <td>{user_name}</td>
+        """
+
+        total = 0
+
+        for day in range(
+            1,
+            current_day + 1
+        ):
+
+            value = day_data.get(
+                day,
+                0
+            )
+
+            total += value
+
+            monthly_table += f"""
+            <td align="center">
+                {value}
+            </td>
+            """
+
+        monthly_table += f"""
+        <td align="center">
+            <b>{total}</b>
+        </td>
+        """
+
+        monthly_table += """
+        </tr>
+        """
+
     message = f"""
+    
 <html>
 <body style="font-family:Segoe UI, Arial, sans-serif;background:#f4f6f9;padding:20px;">
 
@@ -418,6 +704,28 @@ style="border-collapse:collapse;">
 
 </table>
 
+<br><br>
+
+<h3 style="
+background:#1F4E78;
+color:white;
+padding:10px;
+margin-bottom:0;
+border-radius:4px;">
+{month_name} Activity Matrix
+</h3>
+
+<table
+border="1"
+width="100%"
+style="border-collapse:collapse;">
+
+{monthly_header}
+
+{monthly_table}
+
+</table>
+
 <br>
 
 <h3>DocType Activity Summary</h3>
@@ -433,6 +741,29 @@ style="border-collapse:collapse;">
 </tr>
 
 {doctype_table}
+
+</table>
+</table>
+
+<br><br>
+
+<h3 style="
+background:#7030A0;
+color:white;
+padding:10px;
+margin-bottom:0;
+border-radius:4px;">
+Detailed Activity Matrix
+</h3>
+
+<table
+border="1"
+width="100%"
+style="border-collapse:collapse;">
+
+{matrix_header}
+
+{matrix_table}
 
 </table>
 
